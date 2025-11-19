@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useAction } from "convex/react";
+import { api } from "../../convex/_generated/api";
 
 type NavItem = "Men" | "Women" | "Accessories" | "Brands";
 type PrimaryFilter =
@@ -13,6 +15,20 @@ type PrimaryFilter =
 type CategoryFilter = "Running shoes" | "Training gear" | "All gear";
 type GenderFilter = "All" | "Men" | "Women";
 type SortOption = "Best match" | "Price: Low to High" | "Price: High to Low";
+
+type Product = {
+  id: string;
+  title: string;
+  price: number;
+  currency: string;
+  imageUrl: string;
+  productUrl: string;
+  storeId: string;
+  storeName: string;
+  rating?: number;
+  reviewCount?: number;
+  inStock: boolean;
+};
 
 export default function Home() {
   const [activeNav, setActiveNav] = useState<NavItem | null>(null);
@@ -29,6 +45,14 @@ export default function Home() {
   const [sort, setSort] = useState<SortOption>("Best match");
   const [alertedProductIds, setAlertedProductIds] = useState<string[]>([]);
   const [lastAction, setLastAction] = useState<string | null>(null);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [storeErrors, setStoreErrors] = useState<
+    { storeId: string; message: string }[]
+  >([]);
+
+  const runSearch = useAction(api.scrape.runSearch);
 
   const sortLabel = sort;
 
@@ -47,13 +71,38 @@ export default function Home() {
     setLastAction(`Navigation: ${item} selected`);
   };
 
-  const handleSearchSubmit = (event: React.FormEvent) => {
+  const handleSearchSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    setLastAction(
-      searchQuery.trim()
-        ? `Searching for: "${searchQuery.trim()}" (demo — no backend yet)`
-        : "Searching all sportswear (demo — no backend yet)",
-    );
+    setSearchError(null);
+    setStoreErrors([]);
+    setIsLoading(true);
+
+    try {
+      const result = await runSearch({
+        query: searchQuery.trim(),
+        category: categoryFilter,
+        // TODO: wire real price range inputs when available
+        priceMin: 0,
+        priceMax: 10000,
+        stores: retailerFilter,
+        gender: genderFilter,
+      });
+
+      setProducts(result.products as Product[]);
+      setStoreErrors(result.storeErrors ?? []);
+      setLastAction(
+        result.fromCache
+          ? "Loaded results from cache."
+          : "Fetched fresh results from stores.",
+      );
+    } catch (error) {
+      setSearchError(
+        "Something went wrong while searching. Please try again in a moment.",
+      );
+      setLastAction("Search failed.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handlePrimaryFilterClick = (filter: PrimaryFilter) => {
@@ -562,10 +611,10 @@ export default function Home() {
                   {/* Sticky filter bar */}
                   <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur">
                     <div className="flex items-center gap-2 text-xs text-slate-400">
-                      <span className="inline-flex items-center justify-center rounded-full border border-slate-700/80 bg-slate-900/80 px-2 py-0.5 text-[0.7rem] text-slate-200">
-                        3 matches
-                      </span>
-                      <span>{matchesLabel}</span>
+                        <span className="inline-flex items-center justify-center rounded-full border border-slate-700/80 bg-slate-900/80 px-2 py-0.5 text-[0.7rem] text-slate-200">
+                        {isLoading ? "Searching..." : `${products.length} matches`}
+                        </span>
+                        <span>{matchesLabel}</span>
                     </div>
                     <div className="flex items-center gap-2 text-[0.7rem] text-slate-400">
                       <div className="flex items-center gap-1">
@@ -581,376 +630,145 @@ export default function Home() {
 
                   {/* Cards */}
                   <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-4">
-                    {/* Product card 1 */}
-                    <article className="rounded-xl border border-emerald-500/40 bg-gradient-to-br from-emerald-500/10 via-slate-950/95 to-slate-950/95 p-3.5 sm:p-4 flex gap-3 sm:gap-4 hover:border-emerald-400/80 transition group">
-                      {/* Image */}
-                      <div className="relative h-20 w-24 sm:h-24 sm:w-28 rounded-lg bg-slate-900/90 border border-slate-700/80 overflow-hidden flex-shrink-0">
-                        <div className="absolute inset-0 bg-gradient-to-tr from-emerald-500/25 via-slate-900/50 to-sky-500/20" />
-                        <div className="absolute inset-x-2 inset-y-2 rounded-md border border-slate-600/60" />
-                        <span className="absolute bottom-1 left-1 rounded-full bg-slate-950/90 border border-slate-700/80 px-1.5 py-0.5 text-[0.65rem] text-slate-200">
-                          Nike
-                        </span>
-                        <span className="absolute top-1 right-1 rounded-full bg-emerald-500/90 px-1.5 py-0.5 text-[0.65rem] text-slate-950 font-medium">
-                          Best value
-                        </span>
+                    {searchError && (
+                      <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+                        {searchError}
                       </div>
+                    )}
 
-                      {/* Content */}
-                      <div className="flex-1 flex flex-col gap-1.5">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="space-y-1">
-                            <h3 className="text-sm sm:text-base font-semibold tracking-tight text-slate-50">
-                              AirZoom Tempo Next – Lightweight Road Runner
-                            </h3>
-                            <p className="text-xs sm:text-sm text-slate-300">
-                              Responsive cushioning with breathable mesh upper.
-                              Built for tempo runs and everyday mileage.
-                            </p>
-                            <div className="flex flex-wrap items-center gap-2 text-[0.7rem]">
-                              <span className="rounded-full bg-slate-900/90 border border-slate-700/80 px-2 py-0.5 text-slate-200">
-                                Neutral
-                              </span>
-                              <span className="rounded-full bg-slate-900/90 border border-slate-700/80 px-2 py-0.5 text-slate-200">
-                                Road
-                              </span>
-                              <span className="inline-flex items-center gap-1 rounded-full bg-slate-900/90 border border-slate-700/80 px-2 py-0.5 text-slate-200">
-                                <svg
-                                  xmlns="http://www.w3.org/2000/svg"
-                                  width="24"
-                                  height="24"
-                                  viewBox="0 0 24 24"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="1.5"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  data-lucide="activity"
-                                  className="lucide lucide-activity h-3 w-3 text-emerald-400"
+                    {!!storeErrors.length && (
+                      <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[0.7rem] text-amber-100">
+                        Some stores had issues: {" "}
+                        {storeErrors.map((e) => e.storeId).join(", ")}. Results
+                        from others are still shown.
+                      </div>
+                    )}
+
+                    {isLoading && (
+                      <>
+                        <p className="text-[0.75rem] text-slate-400 mb-2">
+                          Searching {retailerFilter.join(", ")}...
+                        </p>
+                        {Array.from({ length: 12 }).map((_, index) => (
+                          <div
+                            key={index}
+                            className="rounded-xl border border-slate-800/80 bg-slate-950/90 p-3.5 sm:p-4 flex gap-3 sm:gap-4 animate-pulse"
+                          >
+                            <div className="h-20 w-24 sm:h-24 sm:w-28 rounded-lg bg-slate-900/80" />
+                            <div className="flex-1 space-y-2">
+                              <div className="h-3 w-2/3 rounded bg-slate-800" />
+                              <div className="h-3 w-3/4 rounded bg-slate-900" />
+                              <div className="flex gap-2 pt-1">
+                                <div className="h-4 w-16 rounded-full bg-slate-900" />
+                                <div className="h-4 w-14 rounded-full bg-slate-900" />
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </>
+                    )}
+
+                    {!isLoading && !searchError && products.length === 0 && (
+                      <div className="rounded-xl border border-slate-800/90 bg-slate-950/90 p-4 text-sm text-slate-300">
+                        <p className="font-medium text-slate-100">
+                          No results yet.
+                        </p>
+                        <p className="mt-1 text-slate-400">
+                          Start by searching for a product and selecting your
+                          favourite stores. Try terms like "running shoes",
+                          "yoga pants", or "basketball gear".
+                        </p>
+                      </div>
+                    )}
+
+                    {!isLoading && products.length > 0 &&
+                      products.map((product) => (
+                        <article
+                          key={product.id}
+                          className="rounded-xl border border-slate-800/90 bg-slate-950/90 p-3.5 sm:p-4 flex gap-3 sm:gap-4 hover:border-slate-500/80 transition group"
+                        >
+                          <div className="relative h-20 w-24 sm:h-24 sm:w-28 rounded-lg bg-slate-900/90 border border-slate-700/80 overflow-hidden flex-shrink-0">
+                            {product.imageUrl && (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={product.imageUrl}
+                                alt={product.title}
+                                className="h-full w-full object-cover"
+                              />
+                            )}
+                            <span className="absolute bottom-1 left-1 rounded-full bg-slate-950/90 border border-slate-700/80 px-1.5 py-0.5 text-[0.65rem] text-slate-200">
+                              {product.storeName}
+                            </span>
+                          </div>
+
+                          <div className="flex-1 flex flex-col gap-1.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="space-y-1">
+                                <h3 className="text-sm sm:text-base font-semibold tracking-tight text-slate-50">
+                                  {product.title}
+                                </h3>
+                                <div className="flex flex-wrap items-center gap-2 text-[0.7rem] text-slate-400">
+                                  {typeof product.rating === "number" && (
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-900/90 border border-slate-700/80 px-2 py-0.5">
+                                      <span>⭐</span>
+                                      <span>{product.rating.toFixed(1)}</span>
+                                      {typeof product.reviewCount === "number" && (
+                                        <span className="text-slate-500">
+                                          ({product.reviewCount})
+                                        </span>
+                                      )}
+                                    </span>
+                                  )}
+                                  {!product.inStock && (
+                                    <span className="rounded-full bg-red-500/10 border border-red-500/60 px-2 py-0.5 text-red-200">
+                                      Out of stock
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="mt-1 flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
+                              <div className="flex items-center gap-3">
+                                <div className="flex items-baseline gap-1">
+                                  <span className="text-base sm:text-lg font-semibold text-slate-50">
+                                    {product.currency === "USD" ? "$" : ""}
+                                    {product.price.toFixed(2)}
+                                  </span>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => toggleAlert(product.id)}
+                                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.7rem] transition border ${
+                                    isAlerted(product.id)
+                                      ? "bg-emerald-500/15 border-emerald-400/70 text-emerald-100"
+                                      : "bg-slate-900/90 border-slate-700/80 text-slate-200 hover:border-slate-500"
+                                  }`}
                                 >
-                                  <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" />
-                                </svg>
-                                <span>Daily training</span>
-                              </span>
+                                  <span>
+                                    {isAlerted(product.id)
+                                      ? "Alert set"
+                                      : "Price alert"}
+                                  </span>
+                                </button>
+                                <a
+                                  href={product.productUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500 px-3 py-1.5 text-[0.75rem] font-medium text-slate-950 hover:bg-emerald-400 transition shadow-sm shadow-emerald-500/70"
+                                  onClick={() =>
+                                    handleRetailClick(product.storeName)
+                                  }
+                                >
+                                  <span>View deal</span>
+                                </a>
+                              </div>
                             </div>
                           </div>
-                          {/* Value score */}
-                          <div className="flex flex-col items-end gap-1 text-[0.7rem]">
-                            <div className="inline-flex items-center gap-1 rounded-full bg-slate-950/90 border border-emerald-500/60 px-2 py-0.5">
-                              <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                              <span className="text-emerald-200">92</span>
-                              <span className="text-slate-400">value</span>
-                            </div>
-                            <button
-                              type="button"
-                              className="hidden sm:inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200"
-                              onClick={() =>
-                                setLastAction(
-                                  "Why this ranking: demo explanation not implemented",
-                                )
-                              }
-                            >
-                              <span>Why this ranking</span>
-                              <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                width="24"
-                                height="24"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.5"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                data-lucide="info"
-                                className="lucide lucide-info h-3 w-3"
-                              >
-                                <circle cx="12" cy="12" r="10" />
-                                <path d="M12 16v-4" />
-                                <path d="M12 8h.01" />
-                              </svg>
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Price row */}
-                        <div className="mt-1 flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
-                          <div className="flex items-center gap-3">
-                            <div className="flex items-baseline gap-1">
-                              <span className="text-base sm:text-lg font-semibold text-slate-50">
-                                $129
-                              </span>
-                              <span className="text-xs text-slate-400 line-through">
-                                $160
-                              </span>
-                            </div>
-                            <div className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 border border-emerald-500/50 px-2 py-0.5 text-[0.7rem] text-emerald-200">
-                              <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                width="24"
-                                height="24"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.5"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                data-lucide="trending-down"
-                                className="lucide lucide-trending-down h-3 w-3 text-emerald-300"
-                              >
-                                <path d="M16 17h6v-6" />
-                                <path d="m22 17-8.5-8.5-5 5L2 7" />
-                              </svg>
-                              <span>19% below average</span>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => toggleAlert("tempo-next")}
-                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.7rem] transition border ${
-                                isAlerted("tempo-next")
-                                  ? "bg-emerald-500/15 border-emerald-400/70 text-emerald-100"
-                                  : "bg-slate-900/90 border-slate-700/80 text-slate-200 hover:border-slate-500"
-                              }`}
-                            >
-                              <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                width="24"
-                                height="24"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.5"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                data-lucide="bell"
-                                className="lucide lucide-bell h-3.5 w-3.5 text-slate-300"
-                              >
-                                <path d="M10.268 21a2 2 0 0 0 3.464 0" />
-                                <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />
-                              </svg>
-                              <span>
-                                {isAlerted("tempo-next")
-                                  ? "Alert set"
-                                  : "Price alert"}
-                              </span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRetailClick("Nike")}
-                              className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500 px-3 py-1.5 text-[0.75rem] font-medium text-slate-950 hover:bg-emerald-400 transition shadow-sm shadow-emerald-500/70"
-                            >
-                              <span>View at Nike</span>
-                              <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                width="24"
-                                height="24"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.5"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                data-lucide="external-link"
-                                className="lucide lucide-external-link h-3.5 w-3.5"
-                              >
-                                <path d="M15 3h6v6" />
-                                <path d="M10 14 21 3" />
-                                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                              </svg>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </article>
-
-                    {/* Product card 2 */}
-                    <article className="rounded-xl border border-slate-800/90 bg-slate-950/90 p-3.5 sm:p-4 flex gap-3 sm:gap-4 hover:border-slate-500/80 transition group">
-                      <div className="relative h-20 w-24 sm:h-24 sm:w-28 rounded-lg bg-slate-900/90 border border-slate-700/80 overflow-hidden flex-shrink-0">
-                        <div className="absolute inset-0 bg-gradient-to-tr from-sky-500/15 via-slate-900/60 to-emerald-500/10" />
-                        <span className="absolute bottom-1 left-1 rounded-full bg-slate-950/90 border border-slate-700/80 px-1.5 py-0.5 text-[0.65rem] text-slate-200">
-                          Adidas
-                        </span>
-                      </div>
-
-                      <div className="flex-1 flex flex-col gap-1.5">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="space-y-1">
-                            <h3 className="text-sm sm:text-base font-semibold tracking-tight text-slate-50">
-                              Ultraboost Pulse – Cushioned Distance Trainer
-                            </h3>
-                            <p className="text-xs sm:text-sm text-slate-300">
-                              Plush cushioning with energy return midsole for
-                              long runs and recovery days.
-                            </p>
-                            <div className="flex flex-wrap items-center gap-2 text-[0.7rem]">
-                              <span className="rounded-full bg-slate-900/90 border border-slate-700/80 px-2 py-0.5 text-slate-200">
-                                Cushion
-                              </span>
-                              <span className="rounded-full bg-slate-900/90 border border-slate-700/80 px-2 py-0.5 text-slate-200">
-                                Road
-                              </span>
-                            </div>
-                          </div>
-                          <div className="flex flex-col items-end gap-1 text-[0.7rem]">
-                            <div className="inline-flex items-center gap-1 rounded-full bg-slate-950/90 border border-emerald-500/40 px-2 py-0.5">
-                              <span className="h-2 w-2 rounded-full bg-emerald-400/80" />
-                              <span className="text-emerald-200">88</span>
-                              <span className="text-slate-400">value</span>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
-                          <div className="flex items-center gap-3">
-                            <div className="flex items-baseline gap-1">
-                              <span className="text-base sm:text-lg font-semibold text-slate-50">
-                                $150
-                              </span>
-                            </div>
-                            <div className="inline-flex items-center gap-1 rounded-full bg-slate-900/90 border border-slate-700/80 px-2 py-0.5 text-[0.7rem] text-slate-300">
-                              <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                width="24"
-                                height="24"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.5"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                data-lucide="tag"
-                                className="lucide lucide-tag h-3 w-3 text-slate-400"
-                              >
-                                <path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z" />
-                                <circle cx="7.5" cy="7.5" r=".5" fill="currentColor" />
-                              </svg>
-                              <span>Free shipping</span>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleRetailClick("Adidas offers")}
-                              className="inline-flex items-center gap-1.5 rounded-full bg-slate-900/90 border border-slate-700/80 px-3 py-1.5 text-[0.75rem] text-slate-100 hover:border-slate-500 transition"
-                            >
-                              <span>Compare offers</span>
-                              <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                width="24"
-                                height="24"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.5"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                data-lucide="arrow-right"
-                                className="lucide lucide-arrow-right h-3.5 w-3.5"
-                              >
-                                <path d="M5 12h14" />
-                                <path d="m12 5 7 7-7 7" />
-                              </svg>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </article>
-
-                    {/* Product card 3 */}
-                    <article className="rounded-xl border border-slate-800/90 bg-slate-950/90 p-3.5 sm:p-4 flex gap-3 sm:gap-4 hover:border-slate-500/80 transition group">
-                      <div className="relative h-20 w-24 sm:h-24 sm:w-28 rounded-lg bg-slate-900/90 border border-slate-700/80 overflow-hidden flex-shrink-0">
-                        <div className="absolute inset-0 bg-gradient-to-tr from-slate-700/60 via-slate-950/80 to-slate-800/60" />
-                        <span className="absolute bottom-1 left-1 rounded-full bg-slate-950/90 border border-slate-700/80 px-1.5 py-0.5 text-[0.65rem] text-slate-200">
-                          Amazon
-                        </span>
-                        <span className="absolute top-1 right-1 rounded-full bg-slate-950/90 border border-slate-700/80 px-1.5 py-0.5 text-[0.65rem] text-amber-300">
-                          Prime
-                        </span>
-                      </div>
-
-                      <div className="flex-1 flex flex-col gap-1.5">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="space-y-1">
-                            <h3 className="text-sm sm:text-base font-semibold tracking-tight text-slate-50">
-                              Lightweight Performance Tee (3-Pack)
-                            </h3>
-                            <p className="text-xs sm:text-sm text-slate-300">
-                              Moisture-wicking, quick-dry fabric for gym,
-                              running, and everyday training.
-                            </p>
-                            <div className="flex flex-wrap items-center gap-2 text-[0.7rem]">
-                              <span className="rounded-full bg-slate-900/90 border border-slate-700/80 px-2 py-0.5 text-slate-200">
-                                Training
-                              </span>
-                              <span className="rounded-full bg-slate-900/90 border border-slate-700/80 px-2 py-0.5 text-slate-200">
-                                3-pack
-                              </span>
-                            </div>
-                          </div>
-                          <div className="flex flex-col items-end gap-1 text-[0.7rem]">
-                            <div className="inline-flex items-center gap-1 rounded-full bg-slate-950/90 border border-emerald-500/30 px-2 py-0.5">
-                              <span className="h-2 w-2 rounded-full bg-emerald-400/70" />
-                              <span className="text-emerald-200">86</span>
-                              <span className="text-slate-400">value</span>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
-                          <div className="flex items-center gap-3">
-                            <div className="flex items-baseline gap-1">
-                              <span className="text-base sm:text-lg font-semibold text-slate-50">
-                                $42
-                              </span>
-                            </div>
-                            <div className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 px-2 py-0.5 text-[0.7rem] text-emerald-200">
-                              <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                width="24"
-                                height="24"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.5"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                data-lucide="thumbs-up"
-                                className="lucide lucide-thumbs-up h-3 w-3 text-emerald-300"
-                              >
-                                <path d="M7 10v12" />
-                                <path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" />
-                              </svg>
-                              <span>Great value per piece</span>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleRetailClick("Amazon")}
-                              className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500 px-3 py-1.5 text-[0.75rem] font-medium text-slate-950 hover:bg-emerald-400 transition shadow-sm shadow-emerald-500/70"
-                            >
-                              <span>View at Amazon</span>
-                              <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                width="24"
-                                height="24"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.5"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                data-lucide="external-link"
-                                className="lucide lucide-external-link h-3.5 w-3.5"
-                              >
-                                <path d="M15 3h6v6" />
-                                <path d="M10 14 21 3" />
-                                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                              </svg>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </article>
+                        </article>
+                      ))}
                   </div>
                 </div>
               </div>
