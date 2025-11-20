@@ -110,47 +110,34 @@ export default function Home() {
     setLastAction(`Primary filter: ${filter}`);
   };
 
-  const cycleCategory = () => {
-    const order: CategoryFilter[] = [
-      "Running shoes",
-      "Training gear",
-      "All gear",
-    ];
-    const index = order.indexOf(categoryFilter);
-    const next = order[(index + 1) % order.length];
-    setCategoryFilter(next);
-    setLastAction(`Category set to: ${next}`);
+  const handleCategoryChange = (
+    event: React.ChangeEvent<HTMLSelectElement>,
+  ) => {
+    const value = event.target.value as CategoryFilter;
+    setCategoryFilter(value);
+    setLastAction(`Category set to: ${value}`);
   };
 
-  const cycleGender = () => {
-    const order: GenderFilter[] = ["All", "Men", "Women"];
-    const index = order.indexOf(genderFilter);
-    const next = order[(index + 1) % order.length];
-    setGenderFilter(next);
-    setLastAction(`Gender set to: ${next}`);
+  const handleGenderChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
+    const value = event.target.value as GenderFilter;
+    setGenderFilter(value);
+    setLastAction(`Gender set to: ${value}`);
   };
 
-  const toggleRetailer = (name: string) => {
-    setRetailerFilter((prev) => {
-      const exists = prev.includes(name);
-      const next = exists ? prev.filter((r) => r !== name) : [...prev, name];
-      setLastAction(`Retailers: ${next.join(", ") || "none"}`);
-      return next;
-    });
+  const handleRetailersChange = (
+    event: React.ChangeEvent<HTMLSelectElement>,
+  ) => {
+    const options = Array.from(event.target.selectedOptions).map(
+      (option) => option.value,
+    );
+    setRetailerFilter(options);
+    setLastAction(`Retailers: ${options.join(", ") || "none"}`);
   };
 
-  const rotateSort = () => {
-    setSort((prev) => {
-      const order: SortOption[] = [
-        "Best match",
-        "Price: Low to High",
-        "Price: High to Low",
-      ];
-      const index = order.indexOf(prev);
-      const next = order[(index + 1) % order.length];
-      setLastAction(`Sort: ${next}`);
-      return next;
-    });
+  const handleSortChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
+    const value = event.target.value as SortOption;
+    setSort(value);
+    setLastAction(`Sort: ${value}`);
   };
 
   const toggleAlert = (id: string) => {
@@ -231,7 +218,7 @@ export default function Home() {
                   key={item}
                   type="button"
                   onClick={() => handleNavClick(item)}
-                  className={`transition ${
+                  className={`transition cursor-pointer ${
                     activeNav === item
                       ? "text-slate-50"
                       : "text-slate-300 hover:text-slate-50"
@@ -246,7 +233,7 @@ export default function Home() {
           {/* Right Controls */}
           <div className="flex items-center gap-3">
             {/* Retailer trust badges */}
-            <div className="hidden sm:flex items-center gap-2 text-[0.7rem] text-slate-400">
+            {/* <div className="hidden sm:flex items-center gap-2 text-[0.7rem] text-slate-400">
               <div className="flex items-center gap-2 text-slate-300">
                 {(["Amazon", "Nike", "Adidas"] as const).map((name) => (
                   <button
@@ -264,18 +251,19 @@ export default function Home() {
                 ))}
               </div>
             </div>
+            */}
 
             <button
               type="button"
               onClick={handleSignIn}
-              className="hidden sm:inline-flex items-center gap-2 rounded-lg border border-slate-700/90 bg-slate-900/80 px-3 py-1.5 text-sm text-slate-100 hover:border-emerald-500/60 hover:bg-slate-900 transition"
+              className="hidden sm:inline-flex items-center gap-2 rounded-lg border border-slate-700/90 bg-slate-900/80 px-3 py-1.5 text-sm text-slate-100 hover:border-emerald-500/60 hover:bg-slate-900 transition cursor-pointer"
             >
               <span>Sign in</span>
             </button>
             <button
               type="button"
               onClick={handleGetStarted}
-              className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-sm font-medium text-slate-950 hover:bg-emerald-400 transition shadow-sm shadow-emerald-500/60"
+              className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-sm font-medium text-slate-950 hover:bg-emerald-400 transition shadow-sm shadow-emerald-500/60 cursor-pointer"
             >
               <span>Get started</span>
             </button>
@@ -443,11 +431,7 @@ export default function Home() {
                   <div className="grid sm:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-3 sm:gap-4 text-xs">
                     {/* Column 1 */}
                     <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={cycleCategory}
-                        className="flex-1 rounded-lg border border-slate-800/80 bg-slate-950/60 px-3 py-2 text-left"
-                      >
+                      <div className="flex-1 rounded-lg border border-slate-800/80 bg-slate-950/60 px-3 py-2">
                         <div className="flex items-center justify-between text-[0.7rem]">
                           <span className="text-slate-400">Category</span>
                           <svg
@@ -466,13 +450,17 @@ export default function Home() {
                             <path d="m6 9 6 6 6-6" />
                           </svg>
                         </div>
-                        <div className="mt-1 text-slate-100 text-sm">{categoryFilter}</div>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={cycleGender}
-                        className="flex-1 rounded-lg border border-slate-800/80 bg-slate-950/60 px-3 py-2 text-left"
-                      >
+                        <select
+                          value={categoryFilter}
+                          onChange={handleCategoryChange}
+                          className="mt-1 w-full bg-transparent text-sm text-slate-100 border-none outline-none focus:outline-none focus:ring-0"
+                        >
+                          <option value="Running shoes">Running shoes</option>
+                          <option value="Training gear">Training gear</option>
+                          <option value="All gear">All gear</option>
+                        </select>
+                      </div>
+                      <div className="flex-1 rounded-lg border border-slate-800/80 bg-slate-950/60 px-3 py-2">
                         <div className="flex items-center justify-between text-[0.7rem]">
                           <span className="text-slate-400">Gender</span>
                           <svg
@@ -491,8 +479,16 @@ export default function Home() {
                             <path d="m6 9 6 6 6-6" />
                           </svg>
                         </div>
-                        <div className="mt-1 text-slate-100 text-sm">{genderFilter}</div>
-                      </button>
+                        <select
+                          value={genderFilter}
+                          onChange={handleGenderChange}
+                          className="mt-1 w-full bg-transparent text-sm text-slate-100 border-none outline-none focus:outline-none focus:ring-0"
+                        >
+                          <option value="All">All</option>
+                          <option value="Men">Men</option>
+                          <option value="Women">Women</option>
+                        </select>
+                      </div>
                     </div>
 
                     {/* Column 2 */}
@@ -516,22 +512,19 @@ export default function Home() {
                             <path d="m6 9 6 6 6-6" />
                           </svg>
                         </div>
-                        <div className="mt-1 flex flex-wrap gap-1 text-[0.7rem] text-slate-200">
-                          {(["Amazon", "Nike", "Adidas"] as const).map((name) => (
-                            <button
-                              key={name}
-                              type="button"
-                              onClick={() => toggleRetailer(name)}
-                              className={`rounded-full border px-1.5 py-0.5 transition ${
-                                isRetailerActive(name)
-                                  ? "border-emerald-400/70 bg-emerald-500/10 text-emerald-100"
-                                  : "border-slate-700/80 bg-slate-900/80 text-slate-200 hover:border-slate-500"
-                              }`}
-                            >
-                              {name}
-                            </button>
-                          ))}
-                        </div>
+                        <select
+                          multiple
+                          value={retailerFilter}
+                          onChange={handleRetailersChange}
+                          className="mt-1 w-full bg-transparent text-[0.8rem] text-slate-100 border-none outline-none focus:outline-none focus:ring-0 h-16"
+                        >
+                          <option value="Amazon">Amazon</option>
+                          <option value="Nike">Nike</option>
+                          <option value="Adidas">Adidas</option>
+                        </select>
+                        <p className="mt-1 text-[0.65rem] text-slate-500">
+                          Hold Ctrl/Cmd to select multiple retailers.
+                        </p>
                       </div>
                     </div>
                   </div>
@@ -580,12 +573,16 @@ export default function Home() {
                 </div>
                 <div className="flex items-center gap-2 text-[0.7rem] text-slate-400">
                   <span>Sort</span>
-                  <button
-                    type="button"
-                    onClick={rotateSort}
-                    className="inline-flex items-center gap-1 rounded-full bg-slate-900/80 border border-slate-700/80 px-2 py-0.5"
-                  >
-                    <span>{sortLabel}</span>
+                  <div className="inline-flex items-center gap-1 rounded-full bg-slate-900/80 border border-slate-700/80 px-2 py-0.5">
+                    <select
+                      value={sort}
+                      onChange={handleSortChange}
+                      className="bg-transparent text-[0.7rem] text-slate-200 border-none outline-none focus:outline-none focus:ring-0 pr-4"
+                    >
+                      <option value="Best match">Best match</option>
+                      <option value="Price: Low to High">Price: Low to High</option>
+                      <option value="Price: High to Low">Price: High to Low</option>
+                    </select>
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       width="24"
@@ -601,7 +598,7 @@ export default function Home() {
                     >
                       <path d="m6 9 6 6 6-6" />
                     </svg>
-                  </button>
+                  </div>
                 </div>
               </div>
 
