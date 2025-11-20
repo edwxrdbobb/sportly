@@ -5,16 +5,22 @@ import { useAction } from "convex/react";
 import { api } from "../../convex/_generated/api";
 
 type NavItem = "Men" | "Women" | "Accessories" | "Brands";
-type PrimaryFilter =
-  | "Best value"
-  | "Running"
-  | "Training"
-  | "Yoga"
-  | "Outdoor"
-  | "Under $100";
+type PricePreset =
+  | "Smart range"
+  | "Under $100"
+  | "$100 - $200"
+  | "$200 - $400"
+  | "All prices";
 type CategoryFilter = "Running shoes" | "Training gear" | "All gear";
 type GenderFilter = "All" | "Men" | "Women";
 type SortOption = "Best match" | "Price: Low to High" | "Price: High to Low";
+const PRICE_FLOOR = 0;
+const PRICE_CEIL = 500;
+const RETAILERS = [
+  { name: "Amazon", accent: "from-amber-400 to-orange-400" },
+  { name: "Nike", accent: "from-sky-400 to-blue-500" },
+  { name: "Adidas", accent: "from-emerald-400 to-teal-400" },
+];
 
 type Product = {
   id: string;
@@ -33,7 +39,11 @@ type Product = {
 export default function Home() {
   const [activeNav, setActiveNav] = useState<NavItem | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [primaryFilter, setPrimaryFilter] = useState<PrimaryFilter>("Best value");
+  const [pricePreset, setPricePreset] = useState<PricePreset>("Smart range");
+  const [priceRange, setPriceRange] = useState<{ min: number; max: number }>({
+    min: 40,
+    max: 260,
+  });
   const [categoryFilter, setCategoryFilter] =
     useState<CategoryFilter>("Running shoes");
   const [genderFilter, setGenderFilter] = useState<GenderFilter>("All");
@@ -56,9 +66,17 @@ export default function Home() {
 
   const sortLabel = sort;
 
+  const clampPrice = (value: number) =>
+    Math.min(PRICE_CEIL, Math.max(PRICE_FLOOR, Math.round(value)));
+  const clampRange = (range: { min: number; max: number }) => {
+    const min = clampPrice(Math.min(range.min, range.max - 5));
+    const max = clampPrice(Math.max(range.max, min + 5));
+    return { min, max };
+  };
+
   const matchesLabel = searchQuery.trim()
     ? `for “${searchQuery.trim()}”`
-    : "for “running shoes under $150”";
+    : "";
 
   const handleNavClick = (item: NavItem) => {
     setActiveNav(item);
@@ -81,9 +99,8 @@ export default function Home() {
       const result = await runSearch({
         query: searchQuery.trim(),
         category: categoryFilter,
-        // TODO: wire real price range inputs when available
-        priceMin: 0,
-        priceMax: 10000,
+        priceMin: priceRange.min,
+        priceMax: priceRange.max,
         stores: retailerFilter,
         gender: genderFilter,
       });
@@ -105,9 +122,54 @@ export default function Home() {
     }
   };
 
-  const handlePrimaryFilterClick = (filter: PrimaryFilter) => {
-    setPrimaryFilter(filter);
-    setLastAction(`Primary filter: ${filter}`);
+  const applyRange = (
+    range: { min: number; max: number },
+    preset?: PricePreset,
+  ) => {
+    const bounded = clampRange(range);
+    setPriceRange(bounded);
+    setPricePreset(preset ?? "Smart range");
+    setLastAction(`Price range: $${bounded.min} - $${bounded.max}`);
+  };
+
+  const handlePricePreset = (preset: PricePreset) => {
+    const presetRange =
+      preset === "Under $100"
+        ? { min: PRICE_FLOOR, max: 100 }
+        : preset === "$100 - $200"
+          ? { min: 100, max: 200 }
+          : preset === "$200 - $400"
+            ? { min: 200, max: 400 }
+            : preset === "All prices"
+              ? { min: PRICE_FLOOR, max: PRICE_CEIL }
+              : { min: 60, max: 240 };
+    applyRange(presetRange, preset);
+  };
+
+  const handlePriceInputChange = (key: "min" | "max") => {
+    return (event: React.ChangeEvent<HTMLInputElement>) => {
+      const value = Number(event.target.value);
+      if (!Number.isFinite(value)) return;
+      applyRange(
+        key === "min"
+          ? { ...priceRange, min: value }
+          : { ...priceRange, max: value },
+        "Smart range",
+      );
+    };
+  };
+
+  const handlePriceSliderChange = (key: "min" | "max") => {
+    return (event: React.ChangeEvent<HTMLInputElement>) => {
+      const value = Number(event.target.value);
+      if (!Number.isFinite(value)) return;
+      applyRange(
+        key === "min"
+          ? { ...priceRange, min: value }
+          : { ...priceRange, max: value },
+        "Smart range",
+      );
+    };
   };
 
   const handleCategoryChange = (
@@ -123,15 +185,19 @@ export default function Home() {
     setGenderFilter(value);
     setLastAction(`Gender set to: ${value}`);
   };
-
-  const handleRetailersChange = (
-    event: React.ChangeEvent<HTMLSelectElement>,
-  ) => {
-    const options = Array.from(event.target.selectedOptions).map(
-      (option) => option.value,
-    );
-    setRetailerFilter(options);
-    setLastAction(`Retailers: ${options.join(", ") || "none"}`);
+  const toggleRetailer = (name: string) => {
+    setRetailerFilter((previous) => {
+      const exists = previous.includes(name);
+      const next = exists
+        ? previous.filter((retailer) => retailer !== name)
+        : [...previous, name];
+      setLastAction(`Retailers: ${next.join(", ") || "none"}`);
+      return next;
+    });
+  };
+  const handleAllRetailers = () => {
+    setRetailerFilter(RETAILERS.map((retailer) => retailer.name));
+    setLastAction("Retailers: all");
   };
 
   const handleSortChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
@@ -168,6 +234,10 @@ export default function Home() {
   const isRetailerActive = (name: string) => retailerFilter.includes(name);
 
   const isAlerted = (id: string) => alertedProductIds.includes(id);
+  const priceMinPercent =
+    ((priceRange.min - PRICE_FLOOR) / (PRICE_CEIL - PRICE_FLOOR)) * 100;
+  const priceMaxPercent =
+    ((priceRange.max - PRICE_FLOOR) / (PRICE_CEIL - PRICE_FLOOR)) * 100;
 
   return (
     <div className="flex flex-col min-h-screen">
@@ -388,43 +458,107 @@ export default function Home() {
                     </button>
                   </form>
 
-                  {/* Filter Pills */}
-                  <div className="flex flex-wrap gap-2 text-xs">
-                    {(
-                      [
-                        "Best value",
-                        "Running",
-                        "Training",
-                        "Yoga",
-                        "Outdoor",
-                        "Under $100",
-                      ] as PrimaryFilter[]
-                    ).map((pill) => {
-                      const isActive = primaryFilter === pill;
-                      const isBest = pill === "Best value";
-                      const activeClasses = isBest
-                        ? "bg-emerald-500/20 border-emerald-400/60 text-emerald-100"
-                        : "bg-slate-900/90 border-emerald-400/60 text-emerald-100";
-                      const inactiveClasses = isBest
-                        ? "bg-emerald-500/10 border-emerald-400/40 text-emerald-200"
-                        : "bg-slate-900/80 border-slate-700/80 text-slate-200 hover:border-slate-500";
+                  {/* Price filter */}
+                  <div className="rounded-xl border border-slate-800/80 bg-slate-950/70 px-3 py-3 sm:p-4 space-y-3">
+                    <div className="flex items-center justify-between text-xs text-slate-400">
+                      <div className="inline-flex items-center gap-2">
+                        <span className="uppercase tracking-wide">
+                          Price filter
+                        </span>
+                        <span className="h-0.5 w-4 rounded-full bg-slate-700" />
+                        <span className="text-emerald-200">Slide to set range</span>
+                      </div>
+                      <span className="text-sm font-semibold text-slate-100">
+                        ${priceRange.min} - ${priceRange.max}
+                      </span>
+                    </div>
 
-                      return (
-                        <button
-                          key={pill}
-                          type="button"
-                          onClick={() => handlePrimaryFilterClick(pill)}
-                          className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 transition border ${
-                            isActive ? activeClasses : inactiveClasses
-                          }`}
-                        >
-                          {pill === "Best value" && (
-                            <div className="h-3 w-3 rounded-full bg-gradient-to-tr from-emerald-400 to-sky-400" />
-                          )}
-                          <span>{pill}</span>
-                        </button>
-                      );
-                    })}
+                    <div className="relative pt-3">
+                      <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-1.5 rounded-full bg-slate-900/80 border border-slate-800/80" />
+                      <div
+                        className="absolute top-1/2 -translate-y-1/2 h-1.5 rounded-full bg-gradient-to-r from-emerald-500/70 via-emerald-400/80 to-sky-400/70 shadow-[0_0_20px_rgba(16,185,129,0.25)]"
+                        style={{
+                          left: `${priceMinPercent}%`,
+                          width: `${Math.max(priceMaxPercent - priceMinPercent, 2)}%`,
+                        }}
+                      />
+                      <input
+                        aria-label="Minimum price"
+                        type="range"
+                        min={PRICE_FLOOR}
+                        max={PRICE_CEIL}
+                        step={5}
+                        value={priceRange.min}
+                        onChange={handlePriceSliderChange("min")}
+                        className="pointer-events-auto relative z-10 w-full cursor-pointer appearance-none bg-transparent focus-visible:outline-none [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-emerald-400 [&::-webkit-slider-thumb]:shadow-[0_0_0_4px_rgba(16,185,129,0.18)] [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-emerald-400 [&::-moz-range-thumb]:shadow-[0_0_0_4px_rgba(16,185,129,0.18)] [&::-moz-range-track]:bg-transparent"
+                      />
+                      <input
+                        aria-label="Maximum price"
+                        type="range"
+                        min={PRICE_FLOOR}
+                        max={PRICE_CEIL}
+                        step={5}
+                        value={priceRange.max}
+                        onChange={handlePriceSliderChange("max")}
+                        className="pointer-events-auto relative z-10 -mt-6 w-full cursor-pointer appearance-none bg-transparent focus-visible:outline-none [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-sky-300 [&::-webkit-slider-thumb]:shadow-[0_0_0_4px_rgba(14,165,233,0.18)] [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-sky-300 [&::-moz-range-thumb]:shadow-[0_0_0_4px_rgba(14,165,233,0.18)] [&::-moz-range-track]:bg-transparent"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 text-[0.8rem]">
+                      <label className="flex flex-col gap-1 rounded-lg border border-slate-800/80 bg-slate-900/70 px-3 py-2 text-slate-300">
+                        <span className="text-[0.7rem] text-slate-500">Min</span>
+                        <input
+                          type="number"
+                          min={PRICE_FLOOR}
+                          max={PRICE_CEIL}
+                          value={priceRange.min}
+                          onChange={handlePriceInputChange("min")}
+                          className="bg-transparent text-slate-100 outline-none border-none focus:outline-none focus:ring-0"
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1 rounded-lg border border-slate-800/80 bg-slate-900/70 px-3 py-2 text-slate-300">
+                        <span className="text-[0.7rem] text-slate-500">Max</span>
+                        <input
+                          type="number"
+                          min={PRICE_FLOOR}
+                          max={PRICE_CEIL}
+                          value={priceRange.max}
+                          onChange={handlePriceInputChange("max")}
+                          className="bg-transparent text-slate-100 outline-none border-none focus:outline-none focus:ring-0"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 text-xs">
+                      {((
+                        [
+                          "Smart range",
+                          "Under $100",
+                          "$100 - $200",
+                          "$200 - $400",
+                          "All prices",
+                        ] satisfies PricePreset[]
+                      )).map((preset) => {
+                        const isActive = pricePreset === preset;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => handlePricePreset(preset)}
+                            className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 transition border ${
+                              isActive
+                                ? "border-emerald-400/70 bg-emerald-500/15 text-emerald-100 shadow-[0_8px_30px_rgba(16,185,129,0.12)]"
+                                : "border-slate-800/90 bg-slate-900/80 text-slate-200 hover:border-slate-600"
+                            }`}
+                          >
+                            {isActive && (
+                              <span className="h-2 w-2 rounded-full bg-gradient-to-tr from-emerald-400 to-sky-400" />
+                            )}
+                            <span>{preset}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
                   {/* Filter Row */}
@@ -450,10 +584,12 @@ export default function Home() {
                             <path d="m6 9 6 6 6-6" />
                           </svg>
                         </div>
+
+                        
                         <select
                           value={categoryFilter}
                           onChange={handleCategoryChange}
-                          className="mt-1 w-full bg-transparent text-sm text-slate-100 border-none outline-none focus:outline-none focus:ring-0"
+                          className="bg-transparent text-[0.7rem] text-slate-200 border-none outline-none focus:outline-none focus:ring-0 pr-4"
                         >
                           <option value="Running shoes">Running shoes</option>
                           <option value="Training gear">Training gear</option>
@@ -512,19 +648,75 @@ export default function Home() {
                             <path d="m6 9 6 6 6-6" />
                           </svg>
                         </div>
-                        <select
-                          multiple
-                          value={retailerFilter}
-                          onChange={handleRetailersChange}
-                          className="mt-1 w-full bg-transparent text-[0.8rem] text-slate-100 border-none outline-none focus:outline-none focus:ring-0 h-16"
-                        >
-                          <option value="Amazon">Amazon</option>
-                          <option value="Nike">Nike</option>
-                          <option value="Adidas">Adidas</option>
-                        </select>
-                        <p className="mt-1 text-[0.65rem] text-slate-500">
-                          Hold Ctrl/Cmd to select multiple retailers.
-                        </p>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {RETAILERS.map((retailer) => {
+                            const isSelected = retailerFilter.includes(
+                              retailer.name,
+                            );
+                            return (
+                              <button
+                                key={retailer.name}
+                                type="button"
+                                onClick={() => toggleRetailer(retailer.name)}
+                                className={`group inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-[0.8rem] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
+                                  isSelected
+                                    ? "border-emerald-400/70 bg-emerald-500/10 text-emerald-100 shadow-[0_10px_35px_rgba(16,185,129,0.08)]"
+                                    : "border-slate-800/90 bg-slate-900/70 text-slate-200 hover:border-slate-500"
+                                }`}
+                              >
+                                <span
+                                  className={`flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br ${retailer.accent} text-slate-950 text-[0.65rem] font-semibold shadow-inner shadow-black/30`}
+                                >
+                                  {retailer.name.slice(0, 2)}
+                                </span>
+                                <div className="flex flex-col items-start leading-tight">
+                                  <span className="font-medium">
+                                    {retailer.name}
+                                  </span>
+                                  <span className="text-[0.65rem] text-slate-400">
+                                    {isSelected ? "Included" : "Tap to add"}
+                                  </span>
+                                </div>
+                                <div
+                                  className={`ml-auto h-4 w-4 rounded-full border flex items-center justify-center ${
+                                    isSelected
+                                      ? "border-emerald-400 bg-emerald-500/20 text-emerald-100"
+                                      : "border-slate-700 bg-slate-950 text-slate-500"
+                                  }`}
+                                >
+                                  {isSelected && (
+                                    <svg
+                                      xmlns="http://www.w3.org/2000/svg"
+                                      width="16"
+                                      height="16"
+                                      viewBox="0 0 24 24"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      strokeWidth="2"
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                      className="h-3 w-3"
+                                    >
+                                      <path d="M20 6 9 17l-5-5" />
+                                    </svg>
+                                  )}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="mt-3 flex items-center justify-between text-[0.65rem] text-slate-500">
+                          <span>
+                            Tap to include or exclude retailers for this search.
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleAllRetailers}
+                            className="text-emerald-300 hover:text-emerald-200 transition"
+                          >
+                            Select all
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -608,20 +800,10 @@ export default function Home() {
                   {/* Sticky filter bar */}
                   <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur">
                     <div className="flex items-center gap-2 text-xs text-slate-400">
-                        <span className="inline-flex items-center justify-center rounded-full border border-slate-700/80 bg-slate-900/80 px-2 py-0.5 text-[0.7rem] text-slate-200">
-                        {isLoading ? "Searching..." : `${products.length} matches`}
-                        </span>
-                        <span>{matchesLabel}</span>
-                    </div>
-                    <div className="flex items-center gap-2 text-[0.7rem] text-slate-400">
-                      <div className="flex items-center gap-1">
-                        <div className="h-3 w-3 rounded-full bg-emerald-400/90" />
-                        <span>Best value</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <div className="h-3 w-3 rounded-full bg-slate-400/70" />
-                        <span>Retailer price</span>
-                      </div>
+                      <span className="inline-flex items-center justify-center rounded-full border border-slate-700/80 bg-slate-900/80 px-2 py-0.5 text-[0.7rem] text-slate-200">
+                        {isLoading ? "Searching..." : "Live feed"}
+                      </span>
+                      {matchesLabel && <span>{matchesLabel}</span>}
                     </div>
                   </div>
 

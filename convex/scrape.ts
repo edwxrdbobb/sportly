@@ -26,6 +26,16 @@ const USER_AGENTS = [
 
 const pickUserAgent = () =>
   USER_AGENTS[Math.floor(Math.random() * USER_AGENTS.length)];
+const MAX_SAFE_PRICE = 2000;
+
+const normalizePriceBounds = (priceMin: number, priceMax: number) => {
+  const safeMin = Math.max(0, Math.floor(Number.isFinite(priceMin) ? priceMin : 0));
+  const cappedMax = Number.isFinite(priceMax)
+    ? Math.floor(priceMax)
+    : MAX_SAFE_PRICE;
+  const safeMax = Math.max(safeMin + 1, Math.min(MAX_SAFE_PRICE, cappedMax || MAX_SAFE_PRICE));
+  return { priceMin: safeMin, priceMax: safeMax };
+};
 
 async function scrapeAmazon(queryText: string): Promise<Product[]> {
   const url = `https://www.amazon.com/s?k=${encodeURIComponent(
@@ -262,11 +272,17 @@ export const runSearch = action({
     gender: v.string(),
   },
   handler: async (ctx, args) => {
+    const { priceMin, priceMax } = normalizePriceBounds(
+      args.priceMin,
+      args.priceMax,
+    );
     const normalizedStores = args.stores.map((s) => s.toLowerCase());
 
     // 1. Try cache first
     const cached = await ctx.runQuery("searchCache:getCachedSearch", {
       ...args,
+      priceMin,
+      priceMax,
       stores: normalizedStores,
     });
 
@@ -326,8 +342,8 @@ export const runSearch = action({
 
     // 3. Apply price range filtering
     const filtered = products.filter((p) => {
-      if (args.priceMin && p.price < args.priceMin) return false;
-      if (args.priceMax && p.price > args.priceMax) return false;
+      if (priceMin && p.price < priceMin) return false;
+      if (priceMax && p.price > priceMax) return false;
       return true;
     });
 
@@ -353,6 +369,8 @@ export const runSearch = action({
     // 6. Store in cache
     await ctx.runMutation("searchCache:upsertSearchCache", {
       ...args,
+      priceMin,
+      priceMax,
       stores: normalizedStores,
       products: deduped,
       totalCount,
